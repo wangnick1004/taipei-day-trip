@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import poisData from '../src/data/pois.json';
 import eventsData from '../src/data/events.json';
-import { planDay, openingOn } from '../src/lib/planner.js';
+import { planDay, openingOn, findMeetingPoint, MEETING_HUBS } from '../src/lib/planner.js';
+import { isValidPlace } from '../src/lib/places.js';
 import { estimateLeg, metroFare, taxiFare } from '../src/lib/transport.js';
 import { isActiveOn } from '../src/lib/events.js';
 import { toMin, fmt, weekdayOf } from '../src/lib/util.js';
@@ -125,8 +126,8 @@ describe('排程器', () => {
   });
 
   it('換掉某一站，它之前的行程不變', () => {
-    const a = planDay(DATA, base).stops.map((s) => s.poi.id);
-    const b = planDay(DATA, { ...base, exclude: [a[3]] }).stops.map((s) => s.poi.id);
+    const a = planDay(DATA, { ...base, sights: 6, pace: 'normal' }).stops.map((s) => s.poi.id);
+    const b = planDay(DATA, { ...base, sights: 6, pace: 'normal', exclude: [a[3]] }).stops.map((s) => s.poi.id);
     expect(b.slice(0, 3)).toEqual(a.slice(0, 3));
     expect(b).not.toContain(a[3]);
   });
@@ -173,5 +174,94 @@ describe('分享連結', () => {
     expect(o.people).toBe(2);
     expect(o.mode).toBe('metro');
     expect(o.date).toBe('2026-12-19');
+  });
+});
+
+describe('景點數量與節奏', () => {
+  const base = { date: '2026-12-19', start: '09:30', end: '21:00' };
+  const sightsOf = (plan) => plan.stops.filter((s) => s.phase === 'activity').length;
+
+  it('預設是 3 個景點、悠閒節奏', () => {
+    const plan = planDay(DATA, base);
+    expect(sightsOf(plan)).toBe(3);
+    expect(plan.options.pace).toBe('relaxed');
+  });
+
+  it('景點數量上限 1～8 都會遵守', () => {
+    for (let n = 1; n <= 8; n++) expect(sightsOf(planDay(DATA, { ...base, sights: n }))).toBeLessThanOrEqual(n);
+  });
+
+  it('悠閒節奏下，每站之間至少留 30 分鐘（扣掉交通）', () => {
+    const { stops } = planDay(DATA, base);
+    for (let k = 1; k < stops.length; k++) {
+      expect(stops[k].start - stops[k - 1].end - stops[k].leg.minutes).toBeGreaterThanOrEqual(30);
+    }
+  });
+
+  it('景點少時會拉長停留時間', () => {
+    const few = planDay(DATA, { ...base, sights: 2 });
+    expect(few.stretch).toBeGreaterThan(1);
+    const s = few.stops.find((x) => x.phase === 'activity');
+    expect(s.end - s.start).toBeGreaterThan(s.poi.dur);
+  });
+});
+
+describe('起點、會合、必經與終點', () => {
+  const base = { date: '2026-12-19', start: '09:30', end: '21:00' };
+  const banqiao = { name: '板橋', lat: 25.0136, lng: 121.4625 };
+  const neihu = { name: '內湖', lat: 25.0795, lng: 121.5755 };
+
+  it('單一自訂出發地：從那裡出發，不算會合', () => {
+    const plan = planDay(DATA, { ...base, origins: [neihu] });
+    expect(plan.meetup).toBeNull();
+    expect(plan.start.name).toBe('內湖');
+  });
+
+  it('多個出發地：會合站讓最久的人等最少', () => {
+    const m = findMeetingPoint([banqiao, neihu], { mode: 'metro' });
+    expect(MEETING_HUBS).toContain(m.hub);
+    // 不會選到其中一人的家門口（那樣另一人要跑很遠）
+    expect(m.hub.name).not.toBe('板橋站');
+    const plan = planDay(DATA, { ...base, origins: [banqiao, neihu] });
+    expect(plan.meetup.legs).toHaveLength(2);
+    for (const l of plan.meetup.legs) expect(l.departAt).toBeLessThan(toMin('09:30'));
+  });
+
+  it('終點：抵達時間不超過結束時間', () => {
+    for (const end of ['17:00', '19:00', '21:00']) {
+      const plan = planDay(DATA, { ...base, end, endPlace: { name: '台北車站', lat: 25.0478, lng: 121.517 }, sights: 6, pace: 'normal' });
+      expect(plan.finale.arrive).toBeLessThanOrEqual(toMin(end));
+    }
+  });
+
+  it('指定時間的必經點準時抵達，而且不會因此少掉午餐', () => {
+    const plan = planDay(DATA, { ...base, waypoints: [{ name: '飯店', lat: 25.0446, lng: 121.5235, dur: 60, at: '14:00' }] });
+    const wp = plan.stops.find((s) => s.phase === 'waypoint');
+    expect(wp.start).toBe(toMin('14:00'));
+    expect(plan.stops.some((s) => s.phase === 'lunch')).toBe(true);
+  });
+
+  it('沒指定時間的必經點一定會排進去', () => {
+    const plan = planDay(DATA, { ...base, waypoints: [{ name: '朋友家', lat: 25.0601, lng: 121.5432, dur: 40, at: '' }] });
+    expect(plan.stops.some((s) => s.poi.name === '朋友家')).toBe(true);
+  });
+
+  it('座標檢查：台灣以外或缺名稱的地點會被擋掉', () => {
+    expect(isValidPlace({ name: '台北', lat: 25.04, lng: 121.5 })).toBe(true);
+    expect(isValidPlace({ name: '東京', lat: 35.68, lng: 139.76 })).toBe(false);
+    expect(isValidPlace({ name: '', lat: 25.04, lng: 121.5 })).toBe(false);
+  });
+
+  it('地點會寫進分享連結並正確讀回', () => {
+    const o = fromQuery('', '2026-12-19');
+    const custom = { ...o, sights: 5, origins: [banqiao, neihu], endPlace: { name: '台北車站', lat: 25.0478, lng: 121.517 }, waypoints: [{ name: '飯店', lat: 25.0446, lng: 121.5235, dur: 60, at: '14:00' }] };
+    expect(fromQuery(toQuery(custom), '2026-12-19')).toEqual(custom);
+  });
+
+  it('連結裡的壞地點資料會被忽略', () => {
+    const o = fromQuery('?o=not-json&end=[1,2]&w=[["x",99,99,30,""]]', '2026-12-19');
+    expect(o.origins).toEqual([]);
+    expect(o.endPlace).toBeNull();
+    expect(o.waypoints).toEqual([]);
   });
 });

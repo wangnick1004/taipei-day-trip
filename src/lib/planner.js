@@ -20,15 +20,30 @@ export const START_POINTS = {
   beitou: { name: '北投站', lat: 25.1321, lng: 121.4986, area: '北投' },
 };
 
-const PACE = {
-  relaxed: { stay: 1.15, buffer: 15, label: '悠閒' },
-  normal: { stay: 1.0, buffer: 10, label: '標準' },
-  packed: { stay: 0.85, buffer: 5, label: '緊湊' },
+// 會合點候選：主要捷運轉乘站（含新北常見出發點），多人從不同地方出發時從這裡挑
+export const MEETING_HUBS = [
+  ...Object.values(START_POINTS),
+  { name: '古亭站', lat: 25.0263, lng: 121.5228, area: '中正' },
+  { name: '大安站', lat: 25.033, lng: 121.5435, area: '大安' },
+  { name: '南京復興站', lat: 25.052, lng: 121.544, area: '松山' },
+  { name: '民權西路站', lat: 25.0626, lng: 121.5193, area: '大同' },
+  { name: '東門站', lat: 25.0339, lng: 121.5288, area: '大安' },
+  { name: '南港站', lat: 25.0521, lng: 121.6068, area: '南港' },
+  { name: '板橋站', lat: 25.0136, lng: 121.4625, area: '板橋' },
+  { name: '大坪林站', lat: 24.9828, lng: 121.5413, area: '新店' },
+];
+
+// 節奏：stay＝停留時間倍率，buffer＝每站之間留給休息、拍照、臨時逛小店的分鐘數
+export const PACE = {
+  relaxed: { stay: 1.15, buffer: 30, label: '悠閒' },
+  normal: { stay: 1.0, buffer: 20, label: '標準' },
+  packed: { stay: 0.9, buffer: 10, label: '緊湊' },
 };
 
 const ACTIVITY = new Set(['sight', 'museum', 'nature', 'shop', 'event']);
 const MEAL = new Set(['food']);
 const DINNER = new Set(['food', 'night']);
+const STRETCH_STEPS = [1.9, 1.6, 1.35, 1.15];
 
 export const DEFAULT_OPTIONS = {
   date: '2026-12-19',
@@ -38,9 +53,13 @@ export const DEFAULT_OPTIONS = {
   members: { elder: false, kids: false, wheelchair: false, stroller: false },
   diet: 'none', // none | lacto | vegan
   mode: 'metro',
-  pace: 'normal',
+  pace: 'relaxed',
+  sights: 3, // 景點數量上限（不含用餐、下午茶、必經地點）
   interests: [],
-  from: 'taipeimain',
+  from: 'taipeimain', // 沒有自訂出發地時使用的預設站
+  origins: [], // [{name, lat, lng}]，多個代表同行者從不同地方出發
+  endPlace: null, // {name, lat, lng}，結束時要抵達的地點
+  waypoints: [], // [{name, lat, lng, dur, at?}]，中途必經；at＝指定抵達時間 "HH:MM"
   rain: false,
   must: [],
   exclude: [],
@@ -80,30 +99,82 @@ function vegRequired(diet) {
 
 /** 依時段決定這一步要找哪一類地點 */
 function phaseAt(t, state, endT) {
-  if (!state.lunch && t >= toMin('11:15') && t <= toMin('13:30')) return 'lunch';
+  // lateMeal：被指定時間的必經點擋住時，用餐時段往後延，結束後補吃
+  if (!state.lunch && t >= toMin(state.earlyLunch ? '10:45' : '11:15') && t <= toMin(state.lateMeal ? '15:30' : '13:30')) return 'lunch';
   if (state.lunch && !state.tea && state.wantTea && t >= toMin('14:30') && t <= toMin('16:30') && state.sinceMeal >= 1)
     return 'tea';
-  if (!state.dinner && t >= toMin('17:15') && t <= toMin('19:45') && endT - t >= 60) return 'dinner';
+  if (!state.dinner && t >= toMin('17:15') && t <= toMin(state.lateMeal ? '21:00' : '19:45') && endT - t >= 60) return 'dinner';
   return 'activity';
 }
 
 /**
+ * 多人從不同地方出發：挑一個會合站，讓「等最久的那個人」交通時間最短，
+ * 其次讓大家的交通時間總和最短（公平優先，再看效率）。
+ */
+export function findMeetingPoint(origins, opt) {
+  let best = null;
+  for (const hub of MEETING_HUBS) {
+    const legs = origins.map((o) => estimateLeg(o, hub, opt));
+    const worst = Math.max(...legs.map((l) => l.minutes));
+    const total = legs.reduce((a, l) => a + l.minutes, 0);
+    const cost = worst + total * 0.3;
+    if (!best || cost < best.cost) best = { hub, legs, cost };
+  }
+  return best;
+}
+
+function normalize(input) {
+  const opt = { ...DEFAULT_OPTIONS, ...input, members: { ...DEFAULT_OPTIONS.members, ...(input.members || {}) } };
+  if (!opt.origins?.length) opt.origins = [START_POINTS[opt.from] ?? START_POINTS.taipeimain];
+  opt.waypoints = opt.waypoints ?? [];
+  return opt;
+}
+
+/**
  * 主程式：排出一天的行程。
+ * 先用正常停留時間排一次；如果設了景點數量上限、一天還有空，
+ * 再試著把停留時間拉長（1.9 倍起往下試），挑「景點數不減少」的最寬鬆版本。
  * @param {object} data  { pois, events }
  * @param {object} input 使用者條件，欄位見 DEFAULT_OPTIONS
  */
 export function planDay(data, input) {
-  const opt = { ...DEFAULT_OPTIONS, ...input, members: { ...DEFAULT_OPTIONS.members, ...(input.members || {}) } };
+  const opt = normalize(input);
+  const base = planCore(data, opt, 1);
+  for (const s of STRETCH_STEPS) {
+    const r = planCore(data, opt, s);
+    if (r.counts.sights >= base.counts.sights && r.counts.meals >= base.counts.meals && r.counts.waypoints >= base.counts.waypoints) {
+      r.stretch = s;
+      return r;
+    }
+  }
+  base.stretch = 1;
+  return base;
+}
+
+function planCore(data, opt, stretch) {
   const weekday = weekdayOf(opt.date);
   // 隨機擾動由「seed＋地點 id」決定，而不是依序取亂數：
   // 這樣排除某個地點時，其他地點的分數不會跟著改變，換掉一站不會影響前面的行程。
   const rand = (id) => hashUnit(`${opt.seed}:${id}`);
-  const pace = PACE[opt.pace] ?? PACE.normal;
+  const pace = PACE[opt.pace] ?? PACE.relaxed;
   const needAcc = accRequired(opt.members);
   const needVeg = vegRequired(opt.diet);
   const startT = toMin(opt.start);
   const endT = toMin(opt.end);
-  const origin = START_POINTS[opt.from] ?? START_POINTS.taipeimain;
+  const maxSights = Math.max(1, Math.min(10, opt.sights || 3));
+
+  // 起點：一個人就是出發地本身；多個出發地先算會合點
+  let meetup = null;
+  let startPlace = opt.origins[0];
+  if (opt.origins.length > 1) {
+    const m = findMeetingPoint(opt.origins, opt);
+    startPlace = m.hub;
+    meetup = {
+      hub: m.hub,
+      legs: opt.origins.map((o, i) => ({ origin: o, leg: m.legs[i], departAt: startT - m.legs[i].minutes })),
+    };
+  }
+  const endPlace = opt.endPlace;
 
   const poisById = Object.fromEntries(data.pois.map((p) => [p.id, p]));
   const dayEvents = eventsForDate(data.events, poisById, opt.date);
@@ -112,11 +183,30 @@ export function planDay(data, input) {
 
   const standaloneEvents = dayEvents.filter((e) => !e.poi).map(eventAsPoi);
   const must = new Set(opt.must);
-  // 使用者指定要參加的活動，如果掛在某個地點上，就把那個地點設為必去
   for (const ev of dayEvents) if (ev.poi && must.has(ev.id)) must.add(ev.poi);
   const exclude = new Set(opt.exclude);
 
-  const skipped = []; // 被條件排除的地點，用來向使用者解釋
+  // 中途必經地點轉成排程器看得懂的格式
+  const waypoints = opt.waypoints.map((w, i) => ({
+    id: `wp-${i}`,
+    name: w.name,
+    type: 'waypoint',
+    area: '',
+    lat: w.lat,
+    lng: w.lng,
+    mrt: '',
+    dur: w.dur || 30,
+    cost: 0,
+    acc: 2,
+    indoor: false,
+    tags: [],
+    h: '24h',
+    at: w.at ? toMin(w.at) : null,
+    desc: w.at ? `你指定 ${w.at} 抵達的地點。` : '你指定要經過的地點，排在最順路的時候。',
+    isWaypoint: true,
+  }));
+
+  const skipped = [];
   const pool = [...data.pois, ...standaloneEvents].filter((p) => {
     if (exclude.has(p.id)) return false;
     if (p.acc < needAcc) {
@@ -137,46 +227,109 @@ export function planDay(data, input) {
     tea: false,
     wantTea: opt.pace !== 'packed' && endT - startT >= 6 * 60,
     sinceMeal: 0,
+    // 指定時間落在中午：午餐提早開放，盡量在約定前吃完
+    earlyLunch: waypoints.some((w) => w.at != null && w.at >= toMin('12:00') && w.at <= toMin('14:30')),
+  };
+
+  const stayFor = (p) => {
+    if (p.isWaypoint) return p.dur;
+    const mult = ACTIVITY.has(p.type) ? pace.stay * stretch : pace.stay * Math.min(stretch, 1.25);
+    return Math.round(Math.min(p.dur * mult, p.dur + 90));
   };
 
   const stops = [];
   const used = new Set();
-  let here = { ...origin, id: '__origin' };
+  let here = { ...startPlace, id: '__start' };
   let t = startT;
+  let sights = 0;
   let guard = 0;
 
-  while (t < endT - 20 && guard++ < 20) {
+  while (t < endT - 20 && guard++ < 60) {
     const phase = phaseAt(t, state, endT);
-    const allowed = phase === 'lunch' ? MEAL : phase === 'dinner' ? DINNER : phase === 'tea' ? new Set(['cafe']) : ACTIVITY;
+    const limitReached = sights >= maxSights;
+    let allowed = phase === 'lunch' ? MEAL : phase === 'dinner' ? DINNER : phase === 'tea' ? new Set(['cafe']) : ACTIVITY;
+    if (phase === 'activity' && limitReached) allowed = new Set();
 
-    // 「還要留時間吃飯」的截止時間：景點必須在這之前結束
     let deadline = endT;
     if (phase === 'activity') {
-      if (!state.lunch && t < toMin('13:30')) deadline = toMin('13:30');
+      if (!state.lunch && t < toMin('13:30') && !state.lateMeal) deadline = toMin('13:30');
       else if (!state.dinner && t < toMin('19:30')) deadline = toMin('19:30');
     }
 
-    let best = null;
-    for (const p of pool) {
-      if (used.has(p.id) || !allowed.has(p.type)) continue;
-      const leg = estimateLeg(here, p, opt);
-      const arrive = t + (stops.length ? pace.buffer : 0) + leg.minutes;
-      const stay = Math.round(p.dur * pace.stay);
-      const begin = fitVisit(p, weekday, arrive, stay);
-      if (begin == null || begin + stay > deadline) continue;
-      if (begin + stay > endT) continue;
-      if (phase === 'tea' && begin > toMin('16:45')) continue;
+    const appt = waypoints.find((w) => w.at != null && !used.has(w.id));
+    const buffer = stops.length ? pace.buffer : 0;
+    const timeShare = (t - startT) / Math.max(60, endT - startT);
 
-      const { score, reasons } = scoreCandidate(p, { opt, leg, begin, stay, eventsByPoi, must, rand, prev: stops.at(-1)?.poi, earlier: stops.slice(0, -1).map((s) => s.poi), phase });
+    let best = null;
+    const consider = (p, isWp) => {
+      const leg = estimateLeg(here, p, opt);
+      // 趕赴指定時間的那一段，休息緩衝最多 15 分鐘（和「跳到準時出發」的計算一致）
+      const arrive = t + (isWp && p.at != null ? Math.min(buffer, 15) : buffer) + leg.minutes;
+      const stay = stayFor(p);
+      let begin;
+      if (isWp && p.at != null) {
+        if (arrive > p.at + 10 || p.at - arrive > 25) return; // 指定時間：只能準時或略早到
+        begin = Math.max(arrive, p.at);
+      } else {
+        begin = fitVisit(p, weekday, arrive, stay);
+        if (begin == null) return;
+        if (!isWp && begin + stay > deadline) return;
+      }
+      if (begin + stay > endT) return;
+      if (phase === 'tea' && !isWp && begin > toMin('16:45')) return;
+      // 不能讓這一站耽誤到後面的指定時間
+      if (appt && p !== appt && begin + stay + Math.min(pace.buffer, 15) + estimateLeg(p, appt, opt).minutes > appt.at) return;
+      // 有終點：看完之後還要來得及趕到終點
+      if (endPlace && begin + stay + Math.min(pace.buffer, 15) + estimateLeg(p, endPlace, opt).minutes > endT) return;
+
+      let score;
+      let reasons;
+      if (isWp) {
+        // 未指定時間的必經點：越晚加分越多，一定會排進去，但會挑順路的時候
+        score = p.at != null ? 500 : timeShare ** 2 * 300 - 5 - leg.minutes * 0.4;
+        reasons = [p.at != null ? '你指定的時間' : '你指定要經過'];
+      } else {
+        ({ score, reasons } = scoreCandidate(p, { opt, leg, begin, stay, eventsByPoi, must, rand, prev: stops.at(-1)?.poi, earlier: stops.slice(0, -1).map((s) => s.poi), phase }));
+        if (endPlace && begin > endT - 180) score -= estimateLeg(p, endPlace, opt).minutes * 0.25;
+      }
       if (!best || score > best.score) best = { p, leg, arrive, begin, stay, score, reasons };
+    };
+
+    for (const p of pool) if (!used.has(p.id) && allowed.has(p.type)) consider(p, false);
+    for (const w of waypoints) {
+      if (used.has(w.id)) continue;
+      if (w.at == null && phase !== 'activity') continue; // 未指定時間的必經點不佔用餐時段
+      consider(w, true);
     }
 
     if (!best) {
-      // 這個時段找不到合適的點：如果是用餐時段就先跳過用餐，避免整天卡住
+      // 有指定時間的必經點還沒到：直接把時間推到「剛好準時出發」
+      if (appt) {
+        const jump = appt.at - Math.min(pace.buffer, 15) - estimateLeg(here, appt, opt).minutes;
+        if (jump > t) {
+          if (phase === 'lunch' || phase === 'dinner') state.lateMeal = true;
+          t = jump;
+          continue;
+        }
+        used.add(appt.id); // 已經來不及了
+        skipped.push({ id: appt.id, name: appt.name, reason: '前面的行程趕不上指定時間' });
+        continue;
+      }
       if (phase === 'lunch') { state.lunch = true; continue; }
       if (phase === 'dinner') { state.dinner = true; continue; }
       if (phase === 'tea') { state.tea = true; continue; }
-      // 景點找不到：可能是太早或卡在用餐前的空檔，往後跳 20 分鐘再試
+      if (limitReached) {
+        // 景點數已滿：直接跳到下一個用餐時段，中間的空檔交給「拉長停留」去填
+        const next = [
+          !state.lunch && toMin('11:15'),
+          state.lunch && state.wantTea && !state.tea && toMin('14:30'),
+          !state.dinner && toMin('17:15'),
+        ].filter((x) => x && x > t);
+        const pendingWp = waypoints.some((w) => !used.has(w.id));
+        if (next.length) { t = Math.min(...next); continue; }
+        if (pendingWp) { t += 20; continue; }
+        break;
+      }
       t += 20;
       if (!state.lunch && t > toMin('13:30')) state.lunch = true;
       continue;
@@ -188,9 +341,10 @@ export function planDay(data, input) {
       return { id: ev.id, name: ev.name, kind: ev.kind, desc: ev.desc, at: slot ?? Math.max(begin, ev.start) };
     }).filter((ev) => ev.at <= begin + stay);
 
+    const stopPhase = p.isWaypoint ? 'waypoint' : phase;
     stops.push({
       poi: p,
-      phase,
+      phase: stopPhase,
       leg,
       arrive,
       depart: arrive - leg.minutes,
@@ -198,19 +352,31 @@ export function planDay(data, input) {
       end: begin + stay,
       reasons: best.reasons,
       events: evs,
-      warnings: warningsFor(p, opt),
+      warnings: p.isWaypoint ? [] : warningsFor(p, opt),
     });
     used.add(p.id);
     here = p;
     t = begin + stay;
 
-    if (phase === 'lunch') { state.lunch = true; state.sinceMeal = 0; }
-    else if (phase === 'dinner') { state.dinner = true; state.sinceMeal = 0; }
-    else if (phase === 'tea') { state.tea = true; }
-    else state.sinceMeal++;
+    if (stopPhase === 'lunch') { state.lunch = true; state.sinceMeal = 0; state.lateMeal = false; }
+    else if (stopPhase === 'dinner') { state.dinner = true; state.sinceMeal = 0; state.lateMeal = false; }
+    else if (stopPhase === 'tea') { state.tea = true; }
+    else if (stopPhase === 'activity') { state.sinceMeal++; sights++; }
   }
 
-  // 必去但沒排進去的點
+  for (const w of waypoints) {
+    if (!used.has(w.id)) skipped.push({ id: w.id, name: w.name, reason: '時間排不進去' });
+  }
+
+  let finale = null;
+  if (endPlace) {
+    const leg = estimateLeg(here, endPlace, opt);
+    // 從最後一站結束起算（t 可能已經為了等用餐時段往後跳，不能拿來算）
+    const lastEnd = stops.length ? stops.at(-1).end : startT;
+    const depart = stops.length ? lastEnd + Math.min(pace.buffer, 15) : startT;
+    finale = { place: endPlace, leg, depart, arrive: depart + leg.minutes };
+  }
+
   const stopIds = new Set(stops.map((s) => s.poi.id));
   for (const id of must) {
     if (stopIds.has(id) || skipped.some((s) => s.id === id)) continue;
@@ -223,8 +389,16 @@ export function planDay(data, input) {
   return {
     options: opt,
     weekday,
+    start: startPlace,
+    meetup,
+    finale,
     stops,
-    summary: summarize(stops, opt),
+    counts: {
+      sights,
+      meals: stops.filter((s) => ['lunch', 'dinner', 'tea'].includes(s.phase)).length,
+      waypoints: stops.filter((s) => s.phase === 'waypoint').length,
+    },
+    summary: summarize(stops, opt, finale, meetup),
     dayEvents: dayEvents.map((ev) => ({
       ...ev,
       included: stopIds.has(ev.id) || (ev.poi && stopIds.has(ev.poi)),
@@ -290,27 +464,30 @@ function warningsFor(p, opt) {
   return w;
 }
 
-function summarize(stops, opt) {
+function summarize(stops, opt, finale, meetup) {
   let travel = 0;
   let transport = 0;
   let tickets = 0;
   let walkKm = 0;
-  for (const s of stops) {
-    travel += s.leg.minutes;
-    transport += s.leg.costPerPerson;
-    tickets += s.poi.cost ?? 0;
-    if (s.leg.mode === 'walk') walkKm += s.leg.km;
+  const legs = stops.map((s) => s.leg);
+  if (finale) legs.push(finale.leg);
+  for (const l of legs) {
+    travel += l.minutes;
+    transport += l.costPerPerson;
+    if (l.mode === 'walk') walkKm += l.km;
   }
+  for (const s of stops) tickets += s.poi.cost ?? 0;
   const first = stops[0];
   const last = stops.at(-1);
   return {
     count: stops.length,
+    sights: stops.filter((s) => s.phase === 'activity').length,
     travelMinutes: travel,
     transportPerPerson: transport,
     spendPerPerson: tickets,
     totalPerPerson: transport + tickets,
     walkKm: Math.round(walkKm * 10) / 10,
-    begin: first ? first.depart : toMin(opt.start),
-    finish: last ? last.end : toMin(opt.start),
+    begin: meetup ? toMin(opt.start) : first ? first.depart : toMin(opt.start),
+    finish: finale ? finale.arrive : last ? last.end : toMin(opt.start),
   };
 }

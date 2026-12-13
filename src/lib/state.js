@@ -1,6 +1,7 @@
 // 把使用者條件和網址參數互相轉換，讓行程可以用連結分享。
 import { DEFAULT_OPTIONS, START_POINTS } from './planner.js';
 import { MODES } from './transport.js';
+import { isValidPlace } from './places.js';
 
 const MEMBER_KEYS = { e: 'elder', k: 'kids', s: 'stroller', w: 'wheelchair' };
 const TIME_RE = /^\d{2}:\d{2}$/;
@@ -22,7 +23,11 @@ export function toQuery(o) {
   if (m) q.set('m', m);
   if (o.diet !== 'none') q.set('diet', o.diet);
   q.set('go', o.mode);
-  if (o.pace !== 'normal') q.set('pace', o.pace);
+  if (o.pace !== 'relaxed') q.set('pace', o.pace);
+  if (o.sights !== DEFAULT_OPTIONS.sights) q.set('s', String(o.sights));
+  if (o.origins?.length) q.set('o', JSON.stringify(o.origins.map(packPlace)));
+  if (o.endPlace) q.set('end', JSON.stringify(packPlace(o.endPlace)));
+  if (o.waypoints?.length) q.set('w', JSON.stringify(o.waypoints.map((w) => [...packPlace(w), w.dur, w.at || ''])));
   if (o.interests.length) q.set('i', o.interests.join(','));
   q.set('f', o.from);
   if (o.rain) q.set('rain', '1');
@@ -45,7 +50,20 @@ export function fromQuery(search, today = todayISO()) {
   for (const c of q.get('m') || '') if (MEMBER_KEYS[c]) o.members[MEMBER_KEYS[c]] = true;
   if (['lacto', 'vegan'].includes(q.get('diet'))) o.diet = q.get('diet');
   if (MODES[q.get('go')]) o.mode = q.get('go');
-  if (['relaxed', 'packed'].includes(q.get('pace'))) o.pace = q.get('pace');
+  if (['normal', 'packed'].includes(q.get('pace'))) o.pace = q.get('pace');
+  const sights = Number(q.get('s'));
+  if (Number.isInteger(sights) && sights >= 1 && sights <= 8) o.sights = sights;
+  o.origins = parseJSON(q.get('o'), []).map(unpackPlace).filter(isValidPlace).slice(0, 6);
+  o.endPlace = [unpackPlace(parseJSON(q.get('end'), null))].find(isValidPlace) ?? null;
+  o.waypoints = parseJSON(q.get('w'), [])
+    .map((a) => {
+      const p = unpackPlace(a);
+      if (!p) return null;
+      const dur = Number(a[3]);
+      return { ...p, dur: Number.isInteger(dur) && dur >= 10 && dur <= 240 ? dur : 30, at: TIME_RE.test(a[4] || '') ? a[4] : '' };
+    })
+    .filter(isValidPlace)
+    .slice(0, 5);
   if (q.get('i')) o.interests = q.get('i').split(',').filter(Boolean).slice(0, 8);
   if (START_POINTS[q.get('f')]) o.from = q.get('f');
   o.rain = q.get('rain') === '1';
@@ -54,4 +72,21 @@ export function fromQuery(search, today = todayISO()) {
   const seed = Number(q.get('seed'));
   if (Number.isInteger(seed) && seed > 0) o.seed = seed;
   return o;
+}
+
+const packPlace = (p) => [p.name, p.lat, p.lng];
+
+function unpackPlace(a) {
+  if (!Array.isArray(a)) return null;
+  return { name: String(a[0] ?? '').slice(0, 60), lat: Number(a[1]), lng: Number(a[2]) };
+}
+
+function parseJSON(text, fallback) {
+  if (!text) return fallback;
+  try {
+    const v = JSON.parse(text);
+    return Array.isArray(v) ? v : fallback;
+  } catch {
+    return fallback;
+  }
 }

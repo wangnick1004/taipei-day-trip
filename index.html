@@ -51,14 +51,32 @@
               <label class="field"><span>出發</span><input type="time" name="start" step="900" /></label>
               <label class="field"><span>結束</span><input type="time" name="end" step="900" /></label>
             </div>
-            <label class="field">
-              <span>從哪裡出發</span>
-              <select name="from"></select>
-            </label>
           </fieldset>
 
           <fieldset class="group">
-            <legend><span class="num">02</span>誰同行</legend>
+            <legend><span class="num">02</span>起點與終點</legend>
+            <div class="sub">
+              <p class="sub__title">出發地</p>
+              <div class="places" id="origins"></div>
+              <button type="button" class="add" data-action="pick" data-target="origin">＋ 新增出發地</button>
+              <p class="hint">同行者從不同地方出發時，會先找一個大家都方便的會合站。</p>
+            </div>
+            <div class="sub">
+              <p class="sub__title">中途必經</p>
+              <div class="places" id="waypoints"></div>
+              <button type="button" class="add" data-action="pick" data-target="waypoint">＋ 新增必經地點</button>
+              <p class="hint">例如中午回飯店休息、下午去朋友家。可以指定抵達時間。</p>
+            </div>
+            <div class="sub">
+              <p class="sub__title">終點</p>
+              <div class="places" id="endplace"></div>
+              <button type="button" class="add" data-action="pick" data-target="end" id="add-end">＋ 設定終點</button>
+              <p class="hint">例如最後要到台北車站搭高鐵，行程會留好趕過去的時間。</p>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend><span class="num">03</span>誰同行</legend>
             <div class="stepper" role="group" aria-label="人數">
               <span class="stepper__label">人數</span>
               <button type="button" class="stepper__btn" data-step="-1" aria-label="減少一人">−</button>
@@ -75,7 +93,7 @@
           </fieldset>
 
           <fieldset class="group">
-            <legend><span class="num">03</span>飲食</legend>
+            <legend><span class="num">04</span>飲食</legend>
             <div class="seg" role="radiogroup">
               <label><input type="radio" name="diet" value="none" checked /><span>不限</span></label>
               <label><input type="radio" name="diet" value="lacto" /><span>蛋奶素</span></label>
@@ -84,18 +102,26 @@
           </fieldset>
 
           <fieldset class="group">
-            <legend><span class="num">04</span>交通方式</legend>
+            <legend><span class="num">05</span>交通方式</legend>
             <div class="modes" role="radiogroup" id="modes"></div>
             <p class="hint">500 公尺到 1 公里內的距離會直接安排步行。</p>
           </fieldset>
 
           <fieldset class="group">
-            <legend><span class="num">05</span>偏好</legend>
+            <legend><span class="num">06</span>節奏與偏好</legend>
+            <div class="stepper" role="group" aria-label="景點數量">
+              <span class="stepper__label">景點數量<small>不含用餐與下午茶</small></span>
+              <button type="button" class="stepper__btn" data-sights="-1" aria-label="少一個景點">−</button>
+              <output name="sightsOut" aria-live="polite">3</output>
+              <button type="button" class="stepper__btn" data-sights="1" aria-label="多一個景點">＋</button>
+              <input type="hidden" name="sights" value="3" />
+            </div>
             <div class="seg" role="radiogroup" aria-label="節奏">
-              <label><input type="radio" name="pace" value="relaxed" /><span>悠閒</span></label>
-              <label><input type="radio" name="pace" value="normal" checked /><span>標準</span></label>
+              <label><input type="radio" name="pace" value="relaxed" checked /><span>悠閒</span></label>
+              <label><input type="radio" name="pace" value="normal" /><span>標準</span></label>
               <label><input type="radio" name="pace" value="packed" /><span>緊湊</span></label>
             </div>
+            <p class="hint" id="pace-hint">每站之間留 30 分鐘休息，多的時間會拉長每一站的停留。</p>
             <div class="chips" role="group" aria-label="興趣" id="interests"></div>
             <label class="switch">
               <input type="checkbox" name="rain" />
@@ -124,7 +150,7 @@
           <div>
             <h3>再排時段</h3>
             <p>
-              從出發點開始，一站一站往下排。11:15 以後找午餐，下午留一段喝茶，17:15 以後找晚餐。景點必須在打烊前看完，也不能壓到用餐時間。
+              從出發點開始，一站一站往下排。11:15 以後找午餐，下午留一段喝茶，17:15 以後找晚餐。景點必須在打烊前看完，也不能壓到用餐時間。排滿你設定的景點數就停，多出來的時間會拉長每一站的停留。
             </p>
           </div>
           <div>
@@ -140,11 +166,55 @@
             </p>
           </div>
         </div>
+        <div class="method__grid">
+          <div>
+            <h3>多人從不同地方出發</h3>
+            <p>從主要捷運轉乘站裡，挑「等最久的那個人交通時間最短」的一站當會合點，再比較大家的交通時間總和。公平優先，不會讓一個人跑很遠、另一個人在家門口。</p>
+          </div>
+          <div>
+            <h3>必經地點與終點</h3>
+            <p>指定時間的地點一定準時到，前面的行程會配合它收尾；用餐被擋到時會往後補吃。設了終點，每一站都會先確認看完還來得及趕過去。</p>
+          </div>
+        </div>
         <p class="fine">
           景點、營業時間與活動資料整理於 2026 年 12 月。國定假日、颱風或整修期間可能異動，出發前請以各單位公告為準。地圖為示意，非實際比例路線。
         </p>
       </section>
     </main>
+
+
+    <dialog class="picker" id="picker" aria-labelledby="picker-title">
+      <div class="picker__head">
+        <h2 id="picker-title">新增地點</h2>
+        <button type="button" class="picker__close" data-action="close-picker" aria-label="關閉">×</button>
+      </div>
+      <div class="picker__body">
+        <button type="button" class="btn btn--block" data-action="locate">
+          <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="7"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3"/></svg>
+          使用目前位置
+        </button>
+        <form class="search" id="search-form" role="search">
+          <label class="sr" for="search-q">地址或地點名稱</label>
+          <input id="search-q" type="search" placeholder="地址或地點，例如：台北小巨蛋" autocomplete="off" />
+          <button type="submit" class="btn">搜尋</button>
+        </form>
+        <p class="picker__status" id="picker-status" role="status"></p>
+        <ul class="results" id="results"></ul>
+        <div id="saved-wrap"></div>
+        <p class="sub__title">捷運站</p>
+        <div class="chips chips--tight" id="stations"></div>
+        <p class="fine">地址資料 © OpenStreetMap 貢獻者。常用地點只會存在這台裝置的瀏覽器裡。</p>
+      </div>
+      <div class="picker__confirm" id="confirm" hidden>
+        <label class="field"><span>地點名稱</span><input id="confirm-name" maxlength="40" /></label>
+        <p class="fine" id="confirm-coord"></p>
+        <label class="check"><input type="checkbox" id="confirm-save" /> 存成常用地點</label>
+        <div class="picker__actions">
+          <button type="button" class="btn" data-action="back-picker">重新選</button>
+          <button type="button" class="btn btn--dark" data-action="confirm-place">確定</button>
+        </div>
+      </div>
+    </dialog>
 
     <footer class="footer">
       <div class="wrap footer__row">
