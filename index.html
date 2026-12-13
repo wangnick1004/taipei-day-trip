@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>台北一日｜依同行者排出走得完的一日行程</title>
-    <meta name="claude:search" content="台北一日遊行程規劃工具。輸入日期、人數、長輩孩童輪椅等同行條件、素食需求與交通方式，即時排出含時間軸、交通時間、費用與示意地圖的一日行程，並列出當天可參加的活動。米白紙張與襯線標題的旅遊雜誌風格版面。" />
+    <meta name="claude:search" content="台北一日遊行程規劃工具。輸入日期、人數、長輩孩童輪椅等同行條件、素食需求與交通方式，先選日期與想去的區域（台北、新北、桃園）、挑當天活動，再即時排出含時間軸、交通時間、費用與地圖的一日行程，可匯出 4:5 分享圖卡。米白紙張與襯線標題的旅遊雜誌風格版面。" />
     <meta name="description" content="輸入人數、行動需求、飲食偏好與交通方式，排出一天走得完的台北行程，並列出當天各地的活動。" />
     <meta name="theme-color" content="#f3efe6" />
     <meta property="og:title" content="台北一日" />
@@ -21,8 +21,8 @@
       <div class="wrap masthead__row">
         <a class="wordmark" href="./" aria-label="台北一日 首頁">台北一日<span>Taipei, one day</span></a>
         <nav class="masthead__nav" aria-label="主要">
-          <a href="#plan">行程</a>
           <a href="#today">當天活動</a>
+          <a href="#plan">行程</a>
           <a href="#method">怎麼排的</a>
         </nav>
       </div>
@@ -33,20 +33,37 @@
         <p class="dateline" id="dateline"></p>
         <h1>今天在台北，<br />怎麼過。</h1>
         <p class="lede">
-          告訴我們誰同行、吃什麼、怎麼移動，排出一條走得完的路線。營業時間、無障礙動線與當天的活動，都已經算進去了。
+          先看看那天的台北有什麼活動，再告訴我們誰同行、吃什麼、怎麼移動，排出一條走得完、不趕的路線。範圍涵蓋台北、新北與桃園。
         </p>
       </section>
+
+      <section class="today wrap" id="today" aria-labelledby="today-title">
+        <div class="step">
+          <p class="step__no">第一步</p>
+          <h2 id="today-title">選日期，看看那天有什麼</h2>
+          <p>挑好想參加的活動，下一步排行程時會優先把它們放進去。</p>
+        </div>
+        <div class="today__controls">
+          <label class="field field--date"><span>日期</span><input type="date" id="date" required /></label>
+          <div class="regions">
+            <p class="sub__title">想去哪一帶<small>可複選；不選就以出發地附近為主</small></p>
+            <div class="chips" id="regions" role="group" aria-label="想去的區域"></div>
+          </div>
+        </div>
+        <div id="events" aria-live="polite"></div>
+      </section>
+
+      <div class="wrap step step--two">
+        <p class="step__no">第二步</p>
+        <h2>設定條件，排出行程</h2>
+      </div>
 
       <div class="wrap layout">
         <form class="panel" id="form" aria-labelledby="form-title" novalidate>
           <h2 class="panel__title" id="form-title">出發條件</h2>
 
           <fieldset class="group">
-            <legend><span class="num">01</span>日期與時間</legend>
-            <label class="field">
-              <span>日期</span>
-              <input type="date" name="date" required />
-            </label>
+            <legend><span class="num">01</span>時間</legend>
             <div class="row2">
               <label class="field"><span>出發</span><input type="time" name="start" step="900" /></label>
               <label class="field"><span>結束</span><input type="time" name="end" step="900" /></label>
@@ -133,10 +150,15 @@
           <button class="btn btn--primary" type="submit">排出行程</button>
         </form>
 
-        <section class="result" id="plan" aria-live="polite" aria-labelledby="plan-title"></section>
+        <section class="result" id="plan" aria-labelledby="plan-title">
+          <div id="plan-head" aria-live="polite"></div>
+          <figure class="mapbox" id="mapbox">
+            <div class="map-live" id="map" role="region" aria-label="行程地圖"></div>
+            <figcaption><span class="key key--leg"></span>交通　<span class="key key--walk"></span>步行　<span class="key key--meal"></span>用餐　<span id="map-credit">路線為直線示意</span></figcaption>
+          </figure>
+          <div id="plan-body"></div>
+        </section>
       </div>
-
-      <section class="today wrap" id="today" aria-labelledby="today-title"></section>
 
       <section class="method wrap" id="method" aria-labelledby="method-title">
         <h2 id="method-title">行程是怎麼排出來的</h2>
@@ -177,7 +199,7 @@
           </div>
         </div>
         <p class="fine">
-          景點、營業時間與活動資料整理於 2026 年 12 月。國定假日、颱風或整修期間可能異動，出發前請以各單位公告為準。地圖為示意，非實際比例路線。
+          景點、營業時間與活動資料整理於 2026 年 12 月。國定假日、颱風或整修期間可能異動，出發前請以各單位公告為準。地圖底圖來自內政部國土測繪中心，路線以直線示意，非實際行駛路徑；地點資料仍在逐筆查核中。
         </p>
       </section>
     </main>
@@ -213,6 +235,24 @@
           <button type="button" class="btn" data-action="back-picker">重新選</button>
           <button type="button" class="btn btn--dark" data-action="confirm-place">確定</button>
         </div>
+      </div>
+    </dialog>
+
+
+    <dialog class="picker sharebox" id="share" aria-labelledby="share-title">
+      <div class="picker__head">
+        <h2 id="share-title">分享行程圖卡</h2>
+        <button type="button" class="picker__close" data-action="close-share" aria-label="關閉">×</button>
+      </div>
+      <div class="picker__body">
+        <img class="sharebox__img" id="share-img" alt="行程圖卡預覽" />
+        <div class="sharebox__actions">
+          <button type="button" class="btn btn--dark" data-action="share-native" id="share-native" hidden>分享到…</button>
+          <button type="button" class="btn" data-action="share-download">下載圖片</button>
+          <button type="button" class="btn" data-action="share-copy-img">複製圖片</button>
+          <button type="button" class="btn" data-action="share">複製連結</button>
+        </div>
+        <p class="fine">1080 × 1350，適合 IG、Threads 貼文。圖卡下方附有網站連結，朋友可以照著排自己的版本。</p>
       </div>
     </dialog>
 

@@ -44,8 +44,8 @@ export function eventsForDate(events, poisById, dateStr) {
       const host = e.poi ? poisById[e.poi] : null;
       const [start, end] = eventWindow(e);
       const place = host
-        ? { lat: host.lat, lng: host.lng, area: host.area }
-        : { lat: e.lat, lng: e.lng, area: e.area };
+        ? { lat: host.lat, lng: host.lng, area: host.area, region: host.region }
+        : { lat: e.lat, lng: e.lng, area: e.area, region: e.region ?? 'taipei' };
       return { ...e, ...place, start, end, hostName: host?.name ?? null };
     });
 }
@@ -57,6 +57,7 @@ export function eventAsPoi(ev) {
     name: ev.name,
     type: 'event',
     area: ev.area,
+    region: ev.region,
     lat: ev.lat,
     lng: ev.lng,
     mrt: '',

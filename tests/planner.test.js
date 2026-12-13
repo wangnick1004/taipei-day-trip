@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import poisData from '../src/data/pois.json';
 import eventsData from '../src/data/events.json';
+import moreData from '../src/data/pois-newtaipei-taoyuan.json';
 import { planDay, openingOn, findMeetingPoint, MEETING_HUBS } from '../src/lib/planner.js';
 import { isValidPlace } from '../src/lib/places.js';
 import { estimateLeg, metroFare, taxiFare } from '../src/lib/transport.js';
@@ -8,19 +9,20 @@ import { isActiveOn } from '../src/lib/events.js';
 import { toMin, fmt, weekdayOf } from '../src/lib/util.js';
 import { toQuery, fromQuery } from '../src/lib/state.js';
 
-const DATA = { pois: poisData.pois, events: eventsData.events };
+const DATA = { pois: [...poisData.pois, ...moreData.pois], events: eventsData.events };
 const byId = Object.fromEntries(DATA.pois.map((p) => [p.id, p]));
 
 describe('資料完整性', () => {
-  it('每個地點都有必要欄位，座標落在台北範圍內', () => {
+  it('每個地點都有必要欄位，座標落在北北桃範圍內', () => {
     const ids = new Set();
     for (const p of DATA.pois) {
       expect(ids.has(p.id), `重複 id: ${p.id}`).toBe(false);
       ids.add(p.id);
-      expect(p.lat).toBeGreaterThan(24.95);
-      expect(p.lat).toBeLessThan(25.2);
-      expect(p.lng).toBeGreaterThan(121.44);
-      expect(p.lng).toBeLessThan(121.62);
+      expect(p.lat, p.id).toBeGreaterThan(24.75);
+      expect(p.lat, p.id).toBeLessThan(25.3);
+      expect(p.lng, p.id).toBeGreaterThan(120.95);
+      expect(p.lng, p.id).toBeLessThan(121.9);
+      expect(['taipei', 'north', 'ruifang', 'wulai', 'yingge', 'taoyuan'], p.id).toContain(p.region);
       expect([0, 1, 2]).toContain(p.acc);
       expect(p.dur).toBeGreaterThan(0);
       if (['food', 'night', 'cafe'].includes(p.type)) expect([0, 1, 2]).toContain(p.veg);

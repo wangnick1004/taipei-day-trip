@@ -1,5 +1,5 @@
 // 把使用者條件和網址參數互相轉換，讓行程可以用連結分享。
-import { DEFAULT_OPTIONS, START_POINTS } from './planner.js';
+import { DEFAULT_OPTIONS, START_POINTS, REGIONS } from './planner.js';
 import { MODES } from './transport.js';
 import { isValidPlace } from './places.js';
 
@@ -28,6 +28,7 @@ export function toQuery(o) {
   if (o.origins?.length) q.set('o', JSON.stringify(o.origins.map(packPlace)));
   if (o.endPlace) q.set('end', JSON.stringify(packPlace(o.endPlace)));
   if (o.waypoints?.length) q.set('w', JSON.stringify(o.waypoints.map((w) => [...packPlace(w), w.dur, w.at || ''])));
+  if (o.regions?.length) q.set('r', o.regions.join(','));
   if (o.interests.length) q.set('i', o.interests.join(','));
   q.set('f', o.from);
   if (o.rain) q.set('rain', '1');
@@ -64,6 +65,7 @@ export function fromQuery(search, today = todayISO()) {
     })
     .filter(isValidPlace)
     .slice(0, 5);
+  if (q.get('r')) o.regions = [...new Set(q.get('r').split(',').filter((k) => REGIONS[k]))];
   if (q.get('i')) o.interests = q.get('i').split(',').filter(Boolean).slice(0, 8);
   if (START_POINTS[q.get('f')]) o.from = q.get('f');
   o.rain = q.get('rain') === '1';

@@ -1,16 +1,18 @@
 import './styles/main.css';
 import poisData from './data/pois.json';
+import poisMore from './data/pois-newtaipei-taoyuan.json';
 import eventsData from './data/events.json';
-import { planDay, START_POINTS, MEETING_HUBS, PACE } from './lib/planner.js';
+import { planDay, START_POINTS, PRESET_GROUPS, PACE, REGIONS } from './lib/planner.js';
 import { MODES } from './lib/transport.js';
-import { renderMap } from './lib/map.js';
+import { createMapView } from './lib/livemap.js';
+import { drawCard, canvasToBlob } from './lib/sharecard.js';
 import { toQuery, fromQuery, todayISO } from './lib/state.js';
 import { locate, searchAddress, loadSaved, savePlace, removeSaved } from './lib/places.js';
 import { fmt, WEEKDAY_ZH, weekdayOf } from './lib/util.js';
 
-const DATA = { pois: poisData.pois, events: eventsData.events };
+const DATA = { pois: [...poisData.pois, ...poisMore.pois], events: eventsData.events };
 const INTERESTS = ['歷史', '藝文', '自然', '美食', '購物', '夜景', '親子', '信仰'];
-const TYPE_LABEL = { sight: '景點', museum: '館舍', nature: '戶外', shop: '街區', event: '當天活動', food: '餐廳', night: '夜市', cafe: '茶館咖啡', waypoint: '自訂地點' };
+const TYPE_LABEL = { sight: '景點', museum: '館舍', nature: '戶外', shop: '街區', event: '當天活動', food: '餐廳', night: '夜市', cafe: '茶館咖啡', store: '老店', waypoint: '自訂地點' };
 const PHASE_LABEL = { lunch: '午餐', dinner: '晚餐', tea: '下午茶', waypoint: '必經' };
 const STAY_OPTIONS = [20, 30, 45, 60, 90, 120];
 const MAX_ORIGINS = 6;
@@ -37,7 +39,16 @@ const dateZh = (iso) => {
 
 const form = document.getElementById('form');
 const planEl = document.getElementById('plan');
-const todayEl = document.getElementById('today');
+const headEl = document.getElementById('plan-head');
+const bodyEl = document.getElementById('plan-body');
+const mapBox = document.getElementById('mapbox');
+const eventsEl = document.getElementById('events');
+const dateEl = document.getElementById('date');
+const regionsEl = document.getElementById('regions');
+const shareDlg = document.getElementById('share');
+const mapView = createMapView(document.getElementById('map'), (live) => {
+  document.getElementById('map-credit').innerHTML = live ? '底圖：內政部國土測繪中心' : '路線為直線示意';
+});
 const picker = document.getElementById('picker');
 let options = fromQuery(location.search);
 let lastPlan = null;
@@ -48,13 +59,17 @@ function buildForm() {
   document.getElementById('modes').innerHTML = Object.entries(MODES)
     .map(([k, v]) => `<label class="mode"><input type="radio" name="mode" value="${k}" /><span>${icon(k)}${esc(v.label)}</span></label>`)
     .join('');
+  regionsEl.innerHTML = Object.entries(REGIONS)
+    .map(([k, v]) => `<label class="chip"><input type="checkbox" name="region" value="${k}" /><span>${esc(v)}</span></label>`)
+    .join('');
   document.getElementById('interests').innerHTML = INTERESTS.map(
     (t) => `<label class="chip chip--quiet"><input type="checkbox" name="interest" value="${t}" /><span>${t}</span></label>`
   ).join('');
 }
 
 function writeForm(o) {
-  form.date.value = o.date;
+  dateEl.value = o.date;
+  regionsEl.querySelectorAll('input').forEach((el) => (el.checked = o.regions.includes(el.value)));
   form.start.value = o.start;
   form.end.value = o.end;
   form.people.value = o.people;
@@ -76,7 +91,8 @@ function readForm() {
   if (end <= start) end = '21:00';
   return {
     ...options,
-    date: form.date.value || todayISO(),
+    date: dateEl.value || todayISO(),
+    regions: [...regionsEl.querySelectorAll('input:checked')].map((el) => el.value),
     start,
     end,
     people: Number(form.people.value) || 1,
@@ -166,8 +182,10 @@ function openPicker(target) {
   document.getElementById('confirm').hidden = true;
   document.querySelector('.picker__body').hidden = false;
   renderSaved();
-  document.getElementById('stations').innerHTML = MEETING_HUBS.map(
-    (h, i) => `<button type="button" class="chip-btn" data-action="choose-hub" data-i="${i}">${esc(h.name)}</button>`
+  document.getElementById('stations').innerHTML = PRESET_GROUPS.map(
+    (g, gi) => `<div class="preset"><p class="preset__name">${esc(g.name)}</p><div class="chips chips--tight">${g.places
+      .map((h, i) => `<button type="button" class="chip-btn" data-action="choose-hub" data-g="${gi}" data-i="${i}">${esc(h.name)}</button>`)
+      .join('')}</div></div>`
   ).join('');
   if (typeof picker.showModal === 'function') picker.showModal();
   else picker.setAttribute('open', '');
@@ -262,6 +280,7 @@ function update(next, { push = true } = {}) {
   lastPlan = planDay(DATA, options);
   renderPlan(lastPlan);
   renderToday(lastPlan);
+  if (shareDlg.open) refreshCard();
   if (push) {
     try { history.replaceState(null, '', `${location.pathname}?${toQuery(options)}`); } catch { /* 部分嵌入環境不允許修改網址 */ }
   }
@@ -277,7 +296,9 @@ function renderPlan(plan) {
   if (o.diet !== 'none') who.push(o.diet === 'vegan' ? '全素' : '蛋奶素');
 
   if (!stops.length) {
-    planEl.innerHTML = `<div class="empty">
+    mapBox.hidden = true;
+    bodyEl.innerHTML = '';
+    headEl.innerHTML = `<div class="empty">
       <h2 id="plan-title">這個時段排不出行程</h2>
       <p>可能是時間太短，或是條件把當天營業的地點都篩掉了。試著把結束時間往後調，或減少一些條件。</p>
     </div>`;
@@ -288,7 +309,9 @@ function renderPlan(plan) {
   const verb = meetup ? `在${esc(start.name)}會合` : `從${esc(start.name)}出發`;
   const ending = finale ? `${fmt(summary.finish)} 抵達${esc(finale.place.name)}` : `${fmt(summary.finish)} 結束`;
 
-  planEl.innerHTML = `
+  mapBox.hidden = false;
+  mapView.show(plan);
+  headEl.innerHTML = `
     <header class="result__head">
       <p class="kicker">${esc(dateZh(o.date))} · ${esc(who.join('、'))} · ${esc(MODES[o.mode].long)} · ${esc((PACE[o.pace] ?? PACE.relaxed).label)}</p>
       <h2 id="plan-title">${fmt(summary.begin)} ${verb}，${ending}</h2>
@@ -300,17 +323,16 @@ function renderPlan(plan) {
       </dl>
       <div class="actions">
         <button type="button" class="btn" data-action="shuffle">換一組</button>
-        <button type="button" class="btn" data-action="share">複製分享連結</button>
+        <button type="button" class="btn btn--dark" data-action="open-share">分享行程圖卡</button>
+        <button type="button" class="btn" data-action="share">複製連結</button>
         <button type="button" class="btn" data-action="print">列印</button>
         ${excluded}
       </div>
     </header>
     ${summary.sights < o.sights ? `<p class="notice">只排得進 ${summary.sights} 個景點（你設定 ${o.sights} 個）。可以把結束時間往後調，或改成「標準」節奏。</p>` : ''}
     ${skipped.length ? `<p class="notice">${skipped.map((s) => `「${esc(s.name)}」沒有排入：${esc(s.reason)}`).join('<br/>')}</p>` : ''}
-    ${meetup ? renderMeetup(meetup, o) : ''}
-    <figure class="mapbox">${renderMap(plan)}
-      <figcaption><span class="key key--leg"></span>交通　<span class="key key--walk"></span>步行　<span class="key key--meal"></span>用餐　示意圖，非實際比例</figcaption>
-    </figure>
+    ${meetup ? renderMeetup(meetup, o) : ''}`;
+  bodyEl.innerHTML = `
     <ol class="timeline">
       <li class="origin"><span class="time">${fmt(summary.begin)}</span><span class="origin__name">${meetup ? `在 ${esc(start.name)} 會合` : `從 ${esc(start.name)} 出發`}</span></li>
       ${stops.map((s, i) => renderGap(s, i === 0 ? summary.begin : stops[i - 1].end) + renderStop(s, i)).join('')}
@@ -368,7 +390,7 @@ function renderStop(s, i) {
         ${notes.length ? `<p class="tip">${notes.map(esc).join('　')}</p>` : ''}
         ${isWp ? '' : `<div class="stop__foot">
           ${p.mrt ? `<span class="mrt">最近捷運：${esc(p.mrt)}</span>` : '<span></span>'}
-          <button type="button" class="link" data-action="swap" data-id="${esc(p.id)}" aria-label="換掉${esc(p.name)}">換掉這站</button>
+          <button type="button" class="btn btn--swap" data-action="swap" data-id="${esc(p.id)}" data-i="${i}" aria-label="換掉${esc(p.name)}"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8a6 6 0 0 1 10.5-3M16 12a6 6 0 0 1-10.5 3"/><path d="M14.5 2v3h-3M5.5 18v-3h3"/></svg>換掉這站</button>
         </div>`}
       </article>
     </li>`;
@@ -386,17 +408,16 @@ function renderFinale(f, prevEnd) {
 }
 
 function renderToday(plan) {
-  const list = [...plan.dayEvents].sort((a, b) => a.start - b.start);
   const o = plan.options;
+  const inRegion = (ev) => !o.regions.length || o.regions.includes(ev.region ?? 'taipei');
+  const list = [...plan.dayEvents].sort((a, b) => inRegion(b) - inRegion(a) || a.start - b.start);
   if (!list.length) {
-    todayEl.innerHTML = `<h2 id="today-title">${esc(dateZh(o.date))}的台北</h2><p class="fine">這一天沒有整理到特別的活動。</p>`;
+    eventsEl.innerHTML = `<p class="today__count">${esc(dateZh(o.date))}沒有整理到特別的活動，直接往下排行程吧。</p>`;
     return;
   }
-  todayEl.innerHTML = `
-    <div class="today__head">
-      <h2 id="today-title">${esc(dateZh(o.date))}的台北</h2>
-      <p>這一天在各地有這些活動。按「加入行程」，會優先把它排進去。</p>
-    </div>
+  const chosen = list.filter((ev) => o.must.includes(ev.id)).length;
+  eventsEl.innerHTML = `
+    <p class="today__count">${esc(dateZh(o.date))}整理到 <strong>${list.length}</strong> 個活動${chosen ? `，已選 ${chosen} 個` : ''}</p>
     <ul class="events">${list.map((ev) => renderEvent(ev, o)).join('')}</ul>`;
 }
 
@@ -407,10 +428,10 @@ function renderEvent(ev, o) {
   if (ev.included) action = `<span class="badge">已在行程中</span>`;
   else if (chosen) action = `<button type="button" class="btn btn--small" data-action="unmust" data-id="${esc(ev.id)}">取消加入</button>`;
   else action = `<button type="button" class="btn btn--small" data-action="must" data-id="${esc(ev.id)}">加入行程</button>`;
-  return `<li class="event">
+  return `<li class="event${chosen ? ' is-chosen' : ''}">
       <p class="event__kind">${esc(ev.kind)}</p>
       <h3>${esc(ev.name)}</h3>
-      <p class="event__meta">${esc(when)} · ${esc(ev.hostName ?? ev.area)}</p>
+      <p class="event__meta">${esc(when)} · ${esc(ev.hostName ?? ev.area)}${ev.region && ev.region !== 'taipei' ? `<span class="event__region">${esc(REGIONS[ev.region])}</span>` : ''}</p>
       <p>${esc(ev.desc)}</p>
       ${ev.approx ? '<p class="fine">日期每年不同，請以主辦單位公告為準。</p>' : ''}
       ${action}
@@ -460,9 +481,43 @@ document.addEventListener('click', async (e) => {
       update({ ...options, seed: options.seed + 1, exclude: [] });
       break;
     case 'swap':
-      update({ ...options, exclude: [...options.exclude, id], must: options.must.filter((m) => m !== id) });
-      planEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      keepInPlace(btn, () => update({ ...options, exclude: [...options.exclude, id], must: options.must.filter((m) => m !== id) }));
       toast('已換掉一站，後面的行程重新排過');
+      break;
+    case 'open-share':
+      openShare();
+      break;
+    case 'close-share':
+      shareDlg.close();
+      break;
+    case 'share-native':
+      try {
+        const file = new File([await cardBlob()], cardName(), { type: 'image/png' });
+        await navigator.share({ files: [file], title: '台北一日行程', url: shareUrl() });
+      } catch (err) {
+        if (err?.name !== 'AbortError') toast('這個瀏覽器無法直接分享，請改用下載');
+      }
+      break;
+    case 'share-download': {
+      try {
+        const url = URL.createObjectURL(await cardBlob());
+        const a = Object.assign(document.createElement('a'), { href: url, download: cardName() });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch {
+        toast('此環境無法下載，請長按圖片儲存');
+      }
+      break;
+    }
+    case 'share-copy-img':
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': cardBlob() })]);
+        toast('圖卡已複製，可以直接貼上');
+      } catch {
+        toast('這個瀏覽器無法複製圖片，請改用下載或長按圖片');
+      }
       break;
     case 'restore':
       update({ ...options, exclude: [] });
@@ -476,7 +531,7 @@ document.addEventListener('click', async (e) => {
       break;
     case 'share':
       try {
-        await navigator.clipboard.writeText(`${location.origin}${location.pathname}?${toQuery(options)}`);
+        await navigator.clipboard.writeText(shareUrl());
         toast('連結已複製');
       } catch {
         toast('無法自動複製，請直接複製網址列');
@@ -509,7 +564,7 @@ document.addEventListener('click', async (e) => {
       choose(document.getElementById('results')._results[i]);
       break;
     case 'choose-hub':
-      choose(MEETING_HUBS[i]);
+      choose(PRESET_GROUPS[Number(btn.dataset.g)].places[i]);
       break;
     case 'choose-saved':
       choose(loadSaved()[i], { fromSaved: true });
@@ -555,10 +610,82 @@ form.addEventListener('change', () => {
   renderPlaces(next);
   update(next);
 });
+dateEl.addEventListener('change', () => {
+  if (!dateEl.value) return;
+  // 換日期時，原本選的活動多半不在新日期，一併清掉
+  update({ ...readForm(), must: [], exclude: [], seed: 1 });
+});
+regionsEl.addEventListener('change', () => update({ ...readForm(), exclude: [], seed: 1 }));
+
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   update({ ...readForm(), exclude: [] });
   planEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+/* ---------- 換站時保持畫面位置 ---------- */
+
+/**
+ * 重新排程會整段重畫時間軸。先記下被按的那一站在視窗中的位置，
+ * 重畫後把「同一個序號」的新站捲回同一個位置，並把焦點放回它的按鈕，
+ * 使用者的視線與鍵盤焦點都不會被丟回頁首。
+ */
+function keepInPlace(btn, rerender) {
+  const idx = btn.dataset.i;
+  const before = btn.getBoundingClientRect().top;
+  rerender();
+  const next = bodyEl.querySelector(`[data-action=swap][data-i="${idx}"]`) ?? bodyEl.querySelectorAll('[data-action=swap]')[Number(idx) - 1];
+  if (!next) return;
+  const after = next.getBoundingClientRect().top;
+  window.scrollBy({ top: after - before, behavior: 'instant' });
+  next.focus({ preventScroll: true });
+  next.closest('.stop')?.classList.add('is-new');
+}
+
+/* ---------- 分享圖卡 ---------- */
+
+const shareUrl = () => `${location.origin}${location.pathname}?${toQuery(options)}`;
+const siteUrl = () => `${location.origin}${location.pathname}`;
+const cardName = () => `taipei-one-day-${options.date}.png`;
+let cardPromise = null;
+let cardSrc = '';
+
+function cardBlob() {
+  if (!cardPromise) {
+    const plan = lastPlan;
+    const o = plan.options;
+    const bits = [`${fmt(plan.summary.begin)} ${plan.meetup ? '會合' : '出發'}`, `${plan.summary.sights} 個景點`, MODES[o.mode].label];
+    if (o.diet !== 'none') bits.push(o.diet === 'vegan' ? '全素' : '蛋奶素');
+    if (o.members.wheelchair) bits.push('輪椅友善');
+    else if (o.members.kids) bits.push('親子');
+    cardPromise = drawCard(plan, { url: siteUrl(), subtitle: bits.join(' · ') }).then(canvasToBlob);
+  }
+  return cardPromise;
+}
+
+async function refreshCard() {
+  cardPromise = null;
+  const img = document.getElementById('share-img');
+  try {
+    const blob = await cardBlob();
+    if (cardSrc) URL.revokeObjectURL(cardSrc);
+    cardSrc = URL.createObjectURL(blob);
+    img.src = cardSrc;
+  } catch {
+    toast('圖卡產生失敗');
+  }
+}
+
+function openShare() {
+  if (!lastPlan?.stops.length) return;
+  const probe = typeof File === 'function' && navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] });
+  document.getElementById('share-native').hidden = !probe;
+  refreshCard();
+  if (typeof shareDlg.showModal === 'function') shareDlg.showModal();
+  else shareDlg.setAttribute('open', '');
+}
+shareDlg.addEventListener('click', (e) => {
+  if (e.target === shareDlg) shareDlg.close();
 });
 
 /* ---------- 啟動 ---------- */

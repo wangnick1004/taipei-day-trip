@@ -9,6 +9,15 @@ import { toMin, weekdayOf, haversineKm, hashUnit } from './util.js';
 import { estimateLeg } from './transport.js';
 import { eventsForDate, eventAsPoi, nextSlotWithin } from './events.js';
 
+export const REGIONS = {
+  taipei: '台北市區',
+  north: '淡水・北海岸',
+  ruifang: '九份・平溪',
+  wulai: '新店・烏來・深坑',
+  yingge: '板橋・鶯歌・三峽',
+  taoyuan: '桃園・大溪・石門',
+};
+
 export const START_POINTS = {
   taipeimain: { name: '台北車站', lat: 25.0478, lng: 121.517, area: '中正' },
   ximen: { name: '西門站', lat: 25.0421, lng: 121.5082, area: '萬華' },
@@ -19,6 +28,31 @@ export const START_POINTS = {
   shilin: { name: '士林站', lat: 25.0935, lng: 121.5262, area: '士林' },
   beitou: { name: '北投站', lat: 25.1321, lng: 121.4986, area: '北投' },
 };
+
+// 地點選擇視窗裡的快速選項，依地區分組
+export const PRESET_GROUPS = [
+  { name: '台北市', places: Object.values(START_POINTS).concat([
+    { name: '南港站', lat: 25.0521, lng: 121.6068 },
+    { name: '松山機場', lat: 25.0632, lng: 121.552 },
+    { name: '動物園站', lat: 24.9983, lng: 121.5794 },
+  ]) },
+  { name: '新北市', places: [
+    { name: '板橋站', lat: 25.0136, lng: 121.4625 },
+    { name: '淡水站', lat: 25.1678, lng: 121.4455 },
+    { name: '新店站', lat: 24.9578, lng: 121.5375 },
+    { name: '三重站', lat: 25.0557, lng: 121.4847 },
+    { name: '新莊站', lat: 25.0362, lng: 121.4523 },
+    { name: '永安市場站', lat: 25.0028, lng: 121.5112 },
+    { name: '瑞芳火車站', lat: 25.1088, lng: 121.8060 },
+  ] },
+  { name: '桃園市', places: [
+    { name: '桃園火車站', lat: 24.989, lng: 121.3135 },
+    { name: '中壢火車站', lat: 24.9536, lng: 121.2256 },
+    { name: '高鐵桃園站', lat: 25.0129, lng: 121.215 },
+    { name: '桃園機場第一航廈', lat: 25.0805, lng: 121.231 },
+    { name: '桃園機場第二航廈', lat: 25.0767, lng: 121.2337 },
+  ] },
+];
 
 // 會合點候選：主要捷運轉乘站（含新北常見出發點），多人從不同地方出發時從這裡挑
 export const MEETING_HUBS = [
@@ -31,6 +65,10 @@ export const MEETING_HUBS = [
   { name: '南港站', lat: 25.0521, lng: 121.6068, area: '南港' },
   { name: '板橋站', lat: 25.0136, lng: 121.4625, area: '板橋' },
   { name: '大坪林站', lat: 24.9828, lng: 121.5413, area: '新店' },
+  { name: '三重站', lat: 25.0557, lng: 121.4847, area: '三重' },
+  { name: '淡水站', lat: 25.1678, lng: 121.4455, area: '淡水' },
+  { name: '桃園火車站', lat: 24.989, lng: 121.3135, area: '桃園' },
+  { name: '高鐵桃園站', lat: 25.0129, lng: 121.215, area: '中壢' },
 ];
 
 // 節奏：stay＝停留時間倍率，buffer＝每站之間留給休息、拍照、臨時逛小店的分鐘數
@@ -40,7 +78,7 @@ export const PACE = {
   packed: { stay: 0.9, buffer: 10, label: '緊湊' },
 };
 
-const ACTIVITY = new Set(['sight', 'museum', 'nature', 'shop', 'event']);
+const ACTIVITY = new Set(['sight', 'museum', 'nature', 'shop', 'store', 'event']);
 const MEAL = new Set(['food']);
 const DINNER = new Set(['food', 'night']);
 const STRETCH_STEPS = [1.9, 1.6, 1.35, 1.15];
@@ -56,6 +94,7 @@ export const DEFAULT_OPTIONS = {
   pace: 'relaxed',
   sights: 3, // 景點數量上限（不含用餐、下午茶、必經地點）
   interests: [],
+  regions: [], // 想去的區域（REGIONS 的 key），空陣列＝以出發地附近為主
   from: 'taipeimain', // 沒有自訂出發地時使用的預設站
   origins: [], // [{name, lat, lng}]，多個代表同行者從不同地方出發
   endPlace: null, // {name, lat, lng}，結束時要抵達的地點
@@ -139,6 +178,14 @@ function normalize(input) {
  */
 export function planDay(data, input) {
   const opt = normalize(input);
+  // 換過站（exclude 不為空）時，沿用「沒換站時」決定的拉長倍率；
+  // 否則倍率一變，所有停留時間跟著變，換掉第 4 站會連前 3 站都改掉。
+  if (opt.exclude.length) {
+    const stretch = planDay(data, { ...opt, exclude: [] }).stretch;
+    const r = planCore(data, opt, stretch);
+    r.stretch = stretch;
+    return r;
+  }
   const base = planCore(data, opt, 1);
   for (const s of STRETCH_STEPS) {
     const r = planCore(data, opt, s);
@@ -412,6 +459,15 @@ function scoreCandidate(p, { opt, leg, begin, stay, eventsByPoi, must, rand, pre
   const reasons = [];
 
   if (must.has(p.id)) { score += 200; reasons.push('你指定要去'); }
+
+  // 想去的區域：區域內大幅加分、區域外扣分，讓遠一點的地方（九份、大溪）也能排進來
+  if (opt.regions?.length) {
+    const isActivity = ACTIVITY.has(p.type);
+    if (opt.regions.includes(p.region ?? 'taipei')) {
+      score += isActivity ? 35 : 20;
+      reasons.push(`在你選的區域：${REGIONS[p.region ?? 'taipei']}`);
+    } else score -= isActivity ? 25 : 10;
+  }
 
   const hits = p.tags.filter((tag) => opt.interests.includes(tag));
   if (hits.length) { score += Math.min(12, hits.length * 6); reasons.push(`符合興趣：${hits.join('、')}`); }

@@ -128,6 +128,15 @@ button, input, select { font: inherit; color: inherit; }
 .btn--primary { width: 100%; margin-top: 20px; min-height: 50px; background: var(--ink); color: var(--paper); font-size: 1rem; letter-spacing: 0.1em; }
 .btn--primary:hover { background: var(--accent); border-color: var(--accent); }
 .btn--small { min-height: 36px; padding: 0 12px; font-size: 0.85rem; }
+.btn--dark { background: var(--ink); color: var(--paper); }
+.btn--dark:hover { background: var(--accent); border-color: var(--accent); }
+/* 換掉這站：放大成完整按鈕，手指好按（≥44px），帶旋轉圖示表達「換一個」 */
+.btn--swap { min-height: 44px; padding: 0 18px; font-size: 0.95rem; border-color: var(--ink-2); background: var(--card); }
+.btn--swap .icon { width: 18px; height: 18px; transition: transform 0.3s var(--ease); }
+.btn--swap:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn--swap:hover .icon { transform: rotate(180deg); }
+.stop.is-new .stop__body { animation: settle 0.9s var(--ease); }
+@keyframes settle { from { background: var(--accent-soft); } to { background: transparent; } }
 .link { background: none; border: 0; padding: 6px 0; cursor: pointer; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; font-size: 0.85rem; }
 .link:hover { color: var(--accent); }
 
@@ -196,7 +205,20 @@ button, input, select { font: inherit; color: inherit; }
 .fine { font-size: 0.8rem; color: var(--muted); }
 
 /* ---------- 當天活動 ---------- */
-.today { padding-top: 56px; padding-bottom: 72px; border-top: 1px solid var(--ink); }
+.today { padding-top: 40px; padding-bottom: 56px; border-top: 1px solid var(--ink); }
+.step { display: grid; gap: 6px; max-width: 40rem; margin-bottom: 24px; }
+.step__no { font-family: var(--serif); color: var(--accent); font-size: 0.85rem; letter-spacing: 0.2em; }
+.step h2 { font-size: clamp(1.6rem, 3.5vw, 2.4rem); }
+.step > p:not(.step__no) { color: var(--ink-2); }
+.step--two { border-top: 1px solid var(--ink); padding-top: 40px; margin-bottom: 8px; }
+.today__controls { display: grid; gap: 18px 32px; align-items: start; margin-bottom: 24px; }
+@media (min-width: 760px) { .today__controls { grid-template-columns: 220px minmax(0, 1fr); } }
+.regions { display: grid; gap: 8px; }
+.regions .sub__title small { margin-left: 8px; color: var(--muted); font-weight: 400; }
+.today__count { font-size: 0.9rem; color: var(--ink-2); margin-bottom: 12px; }
+.today__count strong { font-family: var(--serif); font-size: 1.1rem; color: var(--ink); }
+.event.is-chosen { box-shadow: inset 3px 0 0 var(--accent); padding-left: 14px; }
+.event__region { display: inline-block; margin-left: 8px; padding: 0 8px; font-size: 0.75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--transit); }
 .today__head { display: grid; gap: 8px; margin-bottom: 28px; max-width: 40rem; }
 .today__head h2 { font-size: clamp(1.6rem, 3.5vw, 2.4rem); }
 .today__head p { color: var(--ink-2); }
@@ -296,6 +318,23 @@ button, input, select { font: inherit; color: inherit; }
 .map__origin--small rect { fill: var(--card); stroke: var(--transit); stroke-width: 2; }
 .map__origin--small text { fill: var(--transit); }
 .map__origin--end rect { fill: var(--accent); }
+.map-live { min-height: 200px; }
+.map-live.is-live { height: clamp(320px, 52vh, 480px); border: 1px solid var(--line); border-radius: var(--r); background: var(--card); z-index: 0; }
+.map-live.is-live .leaflet-tile-pane { filter: saturate(0.6) sepia(0.12) brightness(1.02); }
+.map-live .leaflet-control-attribution { font-size: 10px; background: rgba(250, 248, 243, 0.85); }
+.pin { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; font: 700 12px/1 var(--sans); border: 2px solid var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.pin--meal { background: var(--accent); }
+.pin--wp { background: var(--transit); }
+.pin--sq { border-radius: 3px; background: var(--transit); }
+.pin--end { background: var(--accent); }
+.pin--small { background: var(--card); color: var(--transit); border-color: var(--transit); transform: scale(0.85); }
+.preset { display: grid; gap: 6px; }
+.preset + .preset { margin-top: 10px; }
+.preset__name { font-size: 0.78rem; color: var(--muted); letter-spacing: 0.1em; }
+.sharebox { max-width: 520px; }
+.sharebox__img { display: block; width: 100%; max-width: 360px; aspect-ratio: 4 / 5; margin: 0 auto 16px; border: 1px solid var(--line); background: var(--paper-2); box-shadow: 0 8px 24px rgba(29, 28, 26, 0.12); }
+.sharebox__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.sharebox__actions .btn--dark { grid-column: 1 / -1; }
 .map__leg--meet { stroke: var(--transit); stroke-width: 1.5; stroke-dasharray: 6 4; opacity: 0.7; }
 
 @media (max-width: 640px) {
@@ -325,10 +364,10 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- 列印 ---------- */
 @media print {
   body { background: #fff; font-size: 11pt; }
-  .masthead__nav, .panel, .actions, .stop__foot .link, .today, .method, .footer, .skip, .intro .lede { display: none !important; }
+  .masthead__nav, .panel, .actions, .stop__foot .btn, .step--two, .today, .method, .footer, .skip, .intro .lede { display: none !important; }
   .layout { display: block; }
   .intro { padding: 12px 0; }
   .intro h1 { font-size: 24pt; }
   .stop { break-inside: avoid; }
-  .map { max-height: 9cm; }
+  .map, .map-live.is-live { max-height: 9cm; }
 }

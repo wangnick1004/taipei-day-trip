@@ -4,13 +4,15 @@
 // 參數來源與誤差說明見 docs/ALGORITHM.md。
 import { haversineKm } from './util.js';
 
+// speed：市區平均時速；far：超過 10 公里的部分改用的時速（跨縣市走快速道路、台鐵或客運）
 export const MODES = {
-  metro: { label: '捷運', long: '捷運＋步行', speed: 30, detour: 1.3, overhead: 9, seats: Infinity },
-  bus: { label: '公車', long: '公車＋步行', speed: 16, detour: 1.4, overhead: 11, seats: Infinity },
-  taxi: { label: '計程車', long: '計程車／叫車', speed: 24, detour: 1.35, overhead: 6, seats: 4 },
-  bike: { label: 'YouBike', long: 'YouBike 微笑單車', speed: 12, detour: 1.25, overhead: 5, seats: Infinity },
-  car: { label: '自駕', long: '自行開車', speed: 24, detour: 1.35, overhead: 12, seats: 5 },
+  metro: { label: '捷運', long: '捷運＋步行', speed: 30, far: 45, detour: 1.3, overhead: 9, seats: Infinity },
+  bus: { label: '公車', long: '公車＋步行', speed: 16, far: 35, detour: 1.4, overhead: 11, seats: Infinity },
+  taxi: { label: '計程車', long: '計程車／叫車', speed: 24, far: 55, detour: 1.35, overhead: 6, seats: 4 },
+  bike: { label: 'YouBike', long: 'YouBike 微笑單車', speed: 12, far: 12, detour: 1.25, overhead: 5, seats: Infinity },
+  car: { label: '自駕', long: '自行開車', speed: 24, far: 55, detour: 1.35, overhead: 12, seats: 5 },
 };
+const CITY_KM = 10;
 
 /** 台北捷運票價：5 公里內 20 元，之後每 3 公里加 5 元，上限 65 元 */
 export function metroFare(km) {
@@ -64,7 +66,8 @@ export function estimateLeg(a, b, { mode = 'metro', people = 1, members = {} } =
 
   const m = MODES[useMode];
   const roadKm = km * m.detour;
-  let minutes = m.overhead + (roadKm / m.speed) * 60;
+  let minutes =
+    m.overhead + (Math.min(roadKm, CITY_KM) / m.speed) * 60 + (Math.max(0, roadKm - CITY_KM) / m.far) * 60;
   if (members.wheelchair && (useMode === 'metro' || useMode === 'bus')) minutes += 5; // 找電梯、等低地板公車
   if ((useMode === 'metro' || useMode === 'bus' || useMode === 'bike') && needsTransfer(b)) {
     minutes += 15;

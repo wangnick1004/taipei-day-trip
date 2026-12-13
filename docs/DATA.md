@@ -2,12 +2,22 @@
 
 所有內容集中在兩個檔案，改完存檔後執行 `npm test` 會自動檢查格式。
 
+## 檔案
+- `src/data/pois.json`：台北市（134 筆）
+- `src/data/pois-newtaipei-taoyuan.json`：新北、桃園（63 筆）
+- `src/data/events.json`：活動（26 項）
+- `docs/REVIEW.md`：審稿清單，由 `npm run review` 自動產生，**所有資料目前都是待查核**
+
+收錄原則（v1.2）：以在地老店、小吃、茶館、街區為主，百貨公司與大型商場不超過 3 筆（測試會檢查）。
+
 ## src/data/pois.json
 | 欄位 | 說明 | 範例 |
 |---|---|---|
-| `id` | 唯一代碼；餐廳 `f-`、夜市 `n-`、茶館咖啡 `c-` 開頭 | `npm` |
+| `id` | 唯一代碼；餐廳 `f-`、夜市 `n-`、茶館咖啡 `c-`、老店 `s-` 開頭 | `npm` |
 | `name` / `en` | 中文 / 英文名稱 | |
-| `type` | `sight` 景點、`museum` 館舍、`nature` 戶外、`shop` 街區、`food` 餐廳、`night` 夜市、`cafe` 茶館咖啡 | |
+| `type` | `sight` 景點、`museum` 館舍、`nature` 戶外、`shop` 街區、`food` 餐廳、`night` 夜市、`cafe` 茶館咖啡、`store` 老店（v1.2，當作景點排程，停留較短） | |
+| `region` | 區域：`taipei`、`north` 淡水北海岸、`ruifang` 九份平溪、`wulai` 新店烏來深坑、`yingge` 板橋鶯歌三峽、`taoyuan` 桃園大溪石門 | `ruifang` |
+| `since` | 老店的創立年份；沒有可靠來源就留空，不要猜 | `1883` |
 | `area` | 行政區 | `士林` |
 | `lat` / `lng` | 座標（小數 4 位，約 10 公尺） | |
 | `mrt` | 最近捷運站；含「轉」或「纜車」會增加轉乘時間 | `士林（轉公車）` |
@@ -29,7 +39,12 @@
 | `weekly` | `days`、`time` | 例如假日花市 |
 | `season` | `from`、`to`（MM-DD，可跨年）、`time`、`approx` | 例如燈節、花季 |
 
-活動可用 `poi` 指向既有地點，或自帶 `lat`、`lng`、`area`、`acc`。
+活動可用 `poi` 指向既有地點，或自帶 `lat`、`lng`、`area`、`acc`。自帶座標的活動用 `region` 標示區域（指向地點的活動填 `null`，沿用地點的區域）。
+
+## 審稿流程
+1. `npm run review` 產生 `docs/REVIEW.md`
+2. 逐筆點地圖連結、查官方資訊，把 ☐ 改成 ☑（或直接改 JSON 後重新產生）
+3. `npm test` 確認格式沒壞，推上 GitHub 自動部署
 
 ## 維護週期建議
 - 每季：檢查營業時間、票價
