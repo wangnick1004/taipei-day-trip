@@ -102,7 +102,9 @@ function update(next, { push = true } = {}) {
   renderPlan(lastPlan);
   renderToday(lastPlan);
   const url = `${location.pathname}?${toQuery(options)}`;
-  if (push) history.replaceState(null, '', url);
+  if (push) {
+    try { history.replaceState(null, '', url); } catch { /* 部分嵌入環境不允許修改網址，忽略即可 */ }
+  }
 }
 
 function renderPlan(plan) {
@@ -272,14 +274,14 @@ document.addEventListener('click', async (e) => {
       break;
     case 'share':
       try {
-        await navigator.clipboard.writeText(location.href);
+        await navigator.clipboard.writeText(`${location.origin}${location.pathname}?${toQuery(options)}`);
         toast('連結已複製');
       } catch {
         toast('無法自動複製，請直接複製網址列');
       }
       break;
     case 'print':
-      window.print();
+      try { window.print(); } catch { toast('此環境無法列印，請在瀏覽器直接開啟網站'); }
       break;
   }
 });
