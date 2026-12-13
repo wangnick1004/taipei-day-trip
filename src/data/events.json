@@ -1,0 +1,25 @@
+{
+  "version": "2026-12",
+  "note": "repeat：daily＝每天、weekly＝每週固定星期（days 0＝週日）、season＝每年大約的期間（approx＝true 代表日期每年不同）。活動資訊請以主辦單位公告為準。",
+  "events": [
+    {"id":"e-sysmh-guard","name":"國父紀念館禮兵交接","poi":"sysmh","repeat":"daily","slots":["09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00","17:00"],"dur":15,"kind":"儀式","desc":"整點約 10 分鐘的禮兵交接，站在大廳兩側觀看。"},
+    {"id":"e-martyrs-guard","name":"忠烈祠衛兵交接","poi":"martyrs","repeat":"daily","slots":["09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00"],"dur":20,"kind":"儀式","desc":"衛兵從大門一路正步走到大殿，全程約 20 分鐘。"},
+    {"id":"e-jianguo-flower","name":"建國假日花市","lat":25.0337,"lng":121.5370,"area":"大安","repeat":"weekly","days":[0,6],"time":["09:00","18:00"],"dur":40,"kind":"市集","acc":2,"desc":"建國高架橋下的花卉與盆栽市集，旁邊就是玉市。"},
+    {"id":"e-jianguo-jade","name":"建國假日玉市","lat":25.0360,"lng":121.5372,"area":"大安","repeat":"weekly","days":[0,6],"time":["09:00","18:00"],"dur":40,"kind":"市集","acc":2,"desc":"玉石、古玩與茶具攤位，逛起來很有市井味。"},
+    {"id":"e-redhouse-market","name":"西門紅樓創意市集","poi":"redhouse","repeat":"weekly","days":[0,6],"time":["14:00","21:30"],"dur":40,"kind":"市集","desc":"紅樓北廣場的手作攤位，以飾品、插畫與皮件為主。"},
+    {"id":"e-44-market","name":"四四南村簡單市集","poi":"44village","repeat":"weekly","days":[0],"time":["13:00","18:00"],"dur":40,"kind":"市集","desc":"眷村老房子前的小農與手作市集，週日下午擺攤。"},
+    {"id":"e-tfam-night","name":"北美館週六夜間開放","poi":"tfam","repeat":"weekly","days":[6],"time":["17:00","20:30"],"dur":60,"kind":"展覽","desc":"週六延長開放到 20:30，17:00 後免費入場。"},
+    {"id":"e-astro-sat","name":"天文館週六延長開放","poi":"astro","repeat":"weekly","days":[6],"time":["17:00","20:00"],"dur":60,"kind":"展覽","desc":"週六開到晚上 8 點，天氣好時有公眾觀星。"},
+    {"id":"e-xinyi-xmas","name":"信義區聖誕燈飾","lat":25.0370,"lng":121.5660,"area":"信義","repeat":"season","from":"11-20","to":"12-31","time":["17:30","22:00"],"approx":true,"dur":40,"kind":"節慶","acc":2,"desc":"百貨廣場與空橋的聖誕裝置，晚上點燈。"},
+    {"id":"e-101-newyear","name":"台北 101 跨年煙火","poi":"taipei101","repeat":"season","from":"12-31","to":"12-31","time":["22:00","23:59"],"dur":120,"kind":"節慶","desc":"倒數時 101 施放煙火，信義區人潮極多，建議提早卡位並搭捷運離開。"},
+    {"id":"e-newyear-goods","name":"迪化街年貨大街","poi":"dihua","repeat":"season","from":"01-15","to":"02-15","time":["10:00","22:00"],"approx":true,"dur":60,"kind":"節慶","desc":"農曆年前約兩週，南北貨試吃與年節採買，日期依農曆每年不同。"},
+    {"id":"e-lantern","name":"台北燈節","lat":25.0420,"lng":121.5080,"area":"萬華","repeat":"season","from":"02-01","to":"03-10","time":["18:00","22:00"],"approx":true,"dur":60,"kind":"節慶","acc":2,"desc":"元宵前後的主題燈區，地點與日期每年由市府公告。"},
+    {"id":"e-bookfair","name":"台北國際書展","lat":25.0335,"lng":121.5617,"area":"信義","repeat":"season","from":"02-01","to":"02-15","time":["10:00","20:00"],"approx":true,"dur":90,"kind":"展覽","acc":2,"desc":"世貿一館的年度書展，週末人潮很多。"},
+    {"id":"e-yms-flower","name":"陽明山花季","poi":"xiaoyoukeng","lat":25.1550,"lng":121.5440,"area":"北投","repeat":"season","from":"02-10","to":"03-20","time":["08:00","17:00"],"approx":true,"dur":90,"kind":"花季","desc":"陽明公園一帶的櫻花與杜鵑，假日上山有交通管制。"},
+    {"id":"e-calla","name":"竹子湖海芋季","lat":25.1665,"lng":121.5371,"area":"北投","repeat":"season","from":"03-10","to":"04-30","time":["08:00","17:00"],"approx":true,"dur":90,"kind":"花季","acc":1,"desc":"海芋田可以下田採花，假日請搭公車 小 9 或 128。"},
+    {"id":"e-dragonboat","name":"台北端午龍舟賽","lat":25.0750,"lng":121.5330,"area":"中山","repeat":"season","from":"05-28","to":"06-25","time":["09:00","17:00"],"approx":true,"dur":90,"kind":"節慶","acc":2,"desc":"大佳河濱公園的龍舟競賽，依農曆端午每年不同。"},
+    {"id":"e-dadaocheng-fireworks","name":"大稻埕夏日節","poi":"dadaocheng","repeat":"season","from":"07-01","to":"08-31","time":["18:00","21:30"],"approx":true,"dur":90,"kind":"節慶","desc":"碼頭邊的夏日市集，部分週末施放煙火。"},
+    {"id":"e-beitou-spring","name":"北投秋冬泡湯季","poi":"thermalvalley","repeat":"season","from":"11-01","to":"02-28","time":["09:00","17:00"],"approx":true,"dur":30,"kind":"節慶","desc":"秋冬是北投最舒服的季節，溫泉旅館多推出單次泡湯方案。"},
+    {"id":"e-guandu-birds","name":"關渡賞鳥季","poi":"guandu","repeat":"season","from":"10-01","to":"03-31","time":["09:00","17:00"],"approx":true,"dur":60,"kind":"自然","desc":"冬候鳥最多的季節，假日有解說員帶領。"}
+  ]
+}

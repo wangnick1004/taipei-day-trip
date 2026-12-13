@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>台北一日｜依同行者排出走得完的一日行程</title>
+    <meta name="description" content="輸入人數、行動需求、飲食偏好與交通方式，排出一天走得完的台北行程，並列出當天各地的活動。" />
+    <meta name="theme-color" content="#f3efe6" />
+    <meta property="og:title" content="台北一日" />
+    <meta property="og:description" content="依同行者排出走得完的台北一日行程。" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <a class="skip" href="#plan">跳到行程</a>
+
+    <header class="masthead">
+      <div class="wrap masthead__row">
+        <a class="wordmark" href="./" aria-label="台北一日 首頁">台北一日<span>Taipei, one day</span></a>
+        <nav class="masthead__nav" aria-label="主要">
+          <a href="#plan">行程</a>
+          <a href="#today">當天活動</a>
+          <a href="#method">怎麼排的</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro wrap">
+        <p class="dateline" id="dateline"></p>
+        <h1>今天在台北，<br />怎麼過。</h1>
+        <p class="lede">
+          告訴我們誰同行、吃什麼、怎麼移動，排出一條走得完的路線。營業時間、無障礙動線與當天的活動，都已經算進去了。
+        </p>
+      </section>
+
+      <div class="wrap layout">
+        <form class="panel" id="form" aria-labelledby="form-title" novalidate>
+          <h2 class="panel__title" id="form-title">出發條件</h2>
+
+          <fieldset class="group">
+            <legend><span class="num">01</span>日期與時間</legend>
+            <label class="field">
+              <span>日期</span>
+              <input type="date" name="date" required />
+            </label>
+            <div class="row2">
+              <label class="field"><span>出發</span><input type="time" name="start" step="900" /></label>
+              <label class="field"><span>結束</span><input type="time" name="end" step="900" /></label>
+            </div>
+            <label class="field">
+              <span>從哪裡出發</span>
+              <select name="from"></select>
+            </label>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend><span class="num">02</span>誰同行</legend>
+            <div class="stepper" role="group" aria-label="人數">
+              <span class="stepper__label">人數</span>
+              <button type="button" class="stepper__btn" data-step="-1" aria-label="減少一人">−</button>
+              <output name="peopleOut" aria-live="polite">2</output>
+              <button type="button" class="stepper__btn" data-step="1" aria-label="增加一人">＋</button>
+              <input type="hidden" name="people" value="2" />
+            </div>
+            <div class="chips" role="group" aria-label="同行成員">
+              <label class="chip"><input type="checkbox" name="elder" /><span>長輩</span></label>
+              <label class="chip"><input type="checkbox" name="kids" /><span>孩童</span></label>
+              <label class="chip"><input type="checkbox" name="stroller" /><span>推嬰兒車</span></label>
+              <label class="chip"><input type="checkbox" name="wheelchair" /><span>輪椅／行動不便</span></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend><span class="num">03</span>飲食</legend>
+            <div class="seg" role="radiogroup">
+              <label><input type="radio" name="diet" value="none" checked /><span>不限</span></label>
+              <label><input type="radio" name="diet" value="lacto" /><span>蛋奶素</span></label>
+              <label><input type="radio" name="diet" value="vegan" /><span>全素</span></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend><span class="num">04</span>交通方式</legend>
+            <div class="modes" role="radiogroup" id="modes"></div>
+            <p class="hint">500 公尺到 1 公里內的距離會直接安排步行。</p>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend><span class="num">05</span>偏好</legend>
+            <div class="seg" role="radiogroup" aria-label="節奏">
+              <label><input type="radio" name="pace" value="relaxed" /><span>悠閒</span></label>
+              <label><input type="radio" name="pace" value="normal" checked /><span>標準</span></label>
+              <label><input type="radio" name="pace" value="packed" /><span>緊湊</span></label>
+            </div>
+            <div class="chips" role="group" aria-label="興趣" id="interests"></div>
+            <label class="switch">
+              <input type="checkbox" name="rain" />
+              <span class="switch__track" aria-hidden="true"></span>
+              <span>預報會下雨，室內優先</span>
+            </label>
+          </fieldset>
+
+          <button class="btn btn--primary" type="submit">排出行程</button>
+        </form>
+
+        <section class="result" id="plan" aria-live="polite" aria-labelledby="plan-title"></section>
+      </div>
+
+      <section class="today wrap" id="today" aria-labelledby="today-title"></section>
+
+      <section class="method wrap" id="method" aria-labelledby="method-title">
+        <h2 id="method-title">行程是怎麼排出來的</h2>
+        <div class="method__grid">
+          <div>
+            <h3>先過濾</h3>
+            <p>
+              有輪椅同行時，只保留全程可通行的地點；有長輩或嬰兒車時，排除全是階梯的步道。選了素食，餐廳只留下有對應選擇的。當天休館的地點也會先拿掉。
+            </p>
+          </div>
+          <div>
+            <h3>再排時段</h3>
+            <p>
+              從出發點開始，一站一站往下排。11:15 以後找午餐，下午留一段喝茶，17:15 以後找晚餐。景點必須在打烊前看完，也不能壓到用餐時間。
+            </p>
+          </div>
+          <div>
+            <h3>最後評分</h3>
+            <p>
+              每個候選地點依興趣、交通時間、當天活動、天氣與時段打分數。交通越久扣越多，走回頭路也會扣分，所以行程會盡量集中在相鄰的區域。
+            </p>
+          </div>
+          <div>
+            <h3>交通怎麼估</h3>
+            <p>
+              以直線距離乘上繞路係數，再除以各交通工具的平均速度，加上進出站與等車時間。票價依台北捷運與計程車的費率計算。這是估計值，實際時間可能有兩成左右的誤差。
+            </p>
+          </div>
+        </div>
+        <p class="fine">
+          景點、營業時間與活動資料整理於 2026 年 12 月。國定假日、颱風或整修期間可能異動，出發前請以各單位公告為準。地圖為示意，非實際比例路線。
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer__row">
+        <span>台北一日</span>
+        <span>資料整理：2026 年 12 月 · 開放原始碼</span>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

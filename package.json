@@ -1,0 +1,20 @@
+{
+  "name": "taipei-day-trip",
+  "version": "1.0.0",
+  "description": "台北一日遊行程規劃：依人數、行動需求、飲食偏好與交通方式排出一日行程",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "vite": "^6.4.6",
+    "vitest": "^2.1.9"
+  },
+  "type": "module",
+  "private": true
+}
